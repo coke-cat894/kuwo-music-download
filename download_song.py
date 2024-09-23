@@ -17,6 +17,7 @@ download_log_collection = mongo_db['download_logs']  # 新的下载记录表
 
 # 连接 Redis
 redis_client = redis.StrictRedis(host='localhost', port=6379, db=0)
+# redis_client = redis.StrictRedis(host='36.133.31.247', port=6379, db=0,password='lyarc123')
 
 # 定义函数，用于清理非法文件名字符
 def clean_filename(filename):
@@ -34,6 +35,7 @@ def store_mid_to_redis():
                                    {"mid": 1, "song_name": 1, "singer_name": 1, "album_name": 1})
     for doc in cursor:
         mid = doc.get('mid')
+        print(f'传入{mid}')
         song_name = doc.get('song_name')
         singer_name = doc.get('singer_name')
         album_name = doc.get('album_name')
@@ -85,6 +87,7 @@ def download_cover(mid, song_name, singer_name, album_name):
         # 下载封面图片
         pic_response = requests.get(pic_url)
         cover_dir = r'F:\酷我物料\pic'
+        # cover_dir = r'D:\酷我物料\pic'
         ensure_dir(cover_dir)
         cover_filename = f"{clean_filename(song_name)}_{clean_filename(singer_name)}_{clean_filename(album_name)}_{mid}.jpg"
         cover_path = os.path.join(cover_dir, cover_filename)
@@ -109,6 +112,9 @@ def download_song_and_lyrics(mid, song_name, singer_name, album_name):
         # 定义音频和歌词存储文件夹路径
         audio_dir = r'F:\酷我物料\audio'
         lyrics_dir = r'F:\酷我物料\lyrics'
+
+        # audio_dir = r'D:\酷我物料\audio'
+        # lyrics_dir = r'D:\酷我物料\lyrics'
 
         # 确保文件夹存在
         ensure_dir(audio_dir)
