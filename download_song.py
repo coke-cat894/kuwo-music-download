@@ -6,7 +6,8 @@ import requests
 import json
 import os
 from pydub import AudioSegment
-
+import psutil
+import sys  # 用于退出程序
 # 连接 MongoDB
 from KuWoMusicSongs.settings import MONGO_URI
 
@@ -18,6 +19,20 @@ download_log_collection = mongo_db['download_logs']  # 新的下载记录表
 # 连接 Redis
 redis_client = redis.StrictRedis(host='localhost', port=6379, db=0)
 # redis_client = redis.StrictRedis(host='36.133.31.247', port=6379, db=0,password='lyarc123')
+
+
+# 检查磁盘剩余空间的函数
+def get_disk_free_space(path):
+    try:
+        disk_info = psutil.disk_usage(path)
+        free_space = disk_info.free
+        if free_space is not None:
+            free_space_g = free_space / (1024 * 1024 * 1024)  # 转换为 GB
+            print(f"当前磁盘剩余空间: {free_space_g:.2f} GB")
+            return free_space_g
+    except Exception as e:
+        print(f"Error: {e}")
+        return None
 
 # 定义函数，用于清理非法文件名字符
 def clean_filename(filename):
@@ -35,7 +50,7 @@ def store_mid_to_redis():
                                    {"mid": 1, "song_name": 1, "singer_name": 1, "album_name": 1})
     for doc in cursor:
         mid = doc.get('mid')
-        print(f'传入{mid}')
+        # print(f'传入{mid}')
         song_name = doc.get('song_name')
         singer_name = doc.get('singer_name')
         album_name = doc.get('album_name')
@@ -236,6 +251,7 @@ def remove_mid_processing(mid):
 
 # 主程序，从 Redis 中取出 mid 并下载
 def main():
+    count = 0  # 初始化歌曲下载计数
     # 处理未完成的任务
     processing_mids = redis_client.hgetall('processing_mids')
     if processing_mids:
@@ -269,6 +285,16 @@ def main():
 
             # 记录下载明细
             record_download_details(mid, song_name, singer_name, album_name, audio_file, lyrics_file,img_file,error_msg)
+            # 增加计数器
+            count += 1
+
+            # 每下载50首歌曲，检查一次磁盘空间
+            if count % 50 == 0:
+                free_space = get_disk_free_space('F:')  # 假设下载路径是根目录下，可以调整为你具体的磁盘路径
+                if free_space is not None and free_space < 15:  # 如果剩余空间小于15GB
+                    print("磁盘剩余空间不足 15GB，程序即将关闭...")
+                    break
+                    sys.exit(0)  # 退出程序
         else:
             print("No more mids to process.")
             break
