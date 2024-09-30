@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 
 import redis
 import pymongo
@@ -10,8 +11,13 @@ import psutil
 import sys  # 用于退出程序
 # 连接 MongoDB
 from KuWoMusicSongs.settings import MONGO_URI
+from utils.redisUtils import conn
+from baiduNet.netUpload import BaiduApi
+from utils.CONSTANT import BAIDU_UPLOAD_KEY
 
-mongo_client = pymongo.MongoClient(MONGO_URI)
+
+
+mongo_client = pymongo.MongoClient(MONGO_URI,maxPoolSize=50,socketTimeoutMS=30000,connectTimeoutMS=3000)
 mongo_db = mongo_client['arc']
 mongo_collection = mongo_db['kuwo_music_all']
 download_log_collection = mongo_db['download_logs']  # 新的下载记录表
@@ -20,6 +26,9 @@ download_log_collection = mongo_db['download_logs']  # 新的下载记录表
 redis_client = redis.StrictRedis(host='localhost', port=6379, db=0)
 # redis_client = redis.StrictRedis(host='36.133.31.247', port=6379, db=0,password='lyarc123')
 
+
+#服务器IP 根据服务器不同进行更改
+server_ip='127.0.0.1'
 
 # 检查磁盘剩余空间的函数
 def get_disk_free_space(path):
@@ -95,13 +104,14 @@ def download_cover(mid, song_name, singer_name, album_name):
             ('reqId', '5408fdb0-77eb-11ef-b769-290886391b2f'),
             ('plat', 'web_www'),
         )
-        response = requests.get('https://www.kuwo.cn/api/www/music/musicInfo', headers=headers, params=params,cookies=cookies)
+        response = requests.get('https://www.kuwo.cn/api/www/music/musicInfo', headers=headers, params=params,cookies=cookies,timeout=30)
         pic_data = response.json()
         pic_url = pic_data['data']['pic']
 
         # 下载封面图片
+        today = datetime.now().strftime("%Y-%m-%d")
         pic_response = requests.get(pic_url)
-        cover_dir = r'F:\酷我物料\pic'
+        cover_dir = f'F:/酷我物料/{server_ip}/{today}/pic'
         # cover_dir = r'D:\酷我物料\pic'
         ensure_dir(cover_dir)
         cover_filename = f"{clean_filename(song_name)}_{clean_filename(singer_name)}_{clean_filename(album_name)}_{mid}.jpg"
@@ -124,12 +134,10 @@ def download_song_and_lyrics(mid, song_name, singer_name, album_name):
         clean_singer_name = clean_filename(singer_name)
         clean_album_name = clean_filename(album_name)
 
+        today = datetime.now().strftime("%Y-%m-%d")
         # 定义音频和歌词存储文件夹路径
-        audio_dir = r'F:\酷我物料\audio'
-        lyrics_dir = r'F:\酷我物料\lyrics'
-
-        # audio_dir = r'D:\酷我物料\audio'
-        # lyrics_dir = r'D:\酷我物料\lyrics'
+        audio_dir = f'F:/酷我物料/{server_ip}/{today}/audio'
+        lyrics_dir = f'F:/酷我物料/{server_ip}/{today}/lyrics'
 
         # 确保文件夹存在
         ensure_dir(audio_dir)
@@ -155,7 +163,7 @@ def download_song_and_lyrics(mid, song_name, singer_name, album_name):
             'sec-ch-ua-mobile': '?0',
             'sec-ch-ua-platform': '"Windows"'
         }
-        response = requests.request("GET", url, headers=headers, data=payload)
+        response = requests.request("GET", url, headers=headers, data=payload,timeout=30)
         song_data = response.json()
 
         # 检查是否有下载链接
@@ -196,7 +204,7 @@ def download_song_and_lyrics(mid, song_name, singer_name, album_name):
         }
 
         # response = requests.request("GET", url, headers=headers, data=payload)
-        lyrics_response = requests.get(lyrics_url)
+        lyrics_response = requests.get(lyrics_url,timeout=30)
         lyrics_data = lyrics_response.json()
         lrclist = lyrics_data.get('data', {}).get('lrclist', [])
 
@@ -226,6 +234,8 @@ def download_song_and_lyrics(mid, song_name, singer_name, album_name):
 # 3. 记录下载明细,并在失败时记录具体原因
 def record_download_details(mid, song_name, singer_name, album_name, audio_file, lyrics_file, img_file, error_msg=None):
     status = "Success" if audio_file else "Failed"
+    # ip='127.0.0.1'
+    today = datetime.now().strftime("%Y-%m-%d")
     log_entry = {
         "mid": mid,
         "song_name": song_name,
@@ -235,7 +245,9 @@ def record_download_details(mid, song_name, singer_name, album_name, audio_file,
         "lyrics_file": lyrics_file,
         "img_file": img_file,
         "status": status,
-        "error_msg": error_msg  # 将失败原因记录在日志中
+        "error_msg": error_msg, # 将失败原因记录在日志中
+        "ip":server_ip,
+        "date_time":today
     }
     download_log_collection.insert_one(log_entry)
 
@@ -248,6 +260,44 @@ def mark_mid_processing(mid, song_info):
 # 将 mid 从“处理中”列表中移除
 def remove_mid_processing(mid):
     redis_client.hdel('processing_mids', mid)
+
+
+# 上传文件到百度云
+def upload_files_to_baidu():
+    print("开始上传文件到百度云...")
+    baidu_api = BaiduApi(localFlag="1110acaebc2b96c9")  # 初始化百度云上传类
+    base_dir = f'F:/酷我物料/{server_ip}'
+
+    # 遍历 server_ip 文件夹中的所有日期文件夹
+    for date_folder in os.listdir(base_dir):
+        date_folder_path = os.path.join(base_dir, date_folder)
+
+        # 检查是否为目录
+        if os.path.isdir(date_folder_path):
+            # 遍历音频、歌词、封面文件夹，上传文件
+            for file_type in ['audio', 'lyrics', 'pic']:
+                folder = os.path.join(date_folder_path, file_type)
+
+                if os.path.exists(folder):
+                    for file_name in os.listdir(folder):
+                        file_path = os.path.join(folder, file_name)
+
+                        # 检查是否为文件
+                        if os.path.isfile(file_path):
+                            try:
+                                # 上传文件到百度云指定目录，路径包含服务器IP和日期
+                                remote_path = f"/apps/recordLive/{server_ip}/{date_folder}/{file_type}/{file_name}"
+                                result = baidu_api.uploadFile(file_path, remotePth=remote_path)
+                                print(f"{file_name} 上传结果: {result}")
+
+                                if result.get('errno') == 0:  # 上传成功
+                                    os.remove(file_path)  # 上传成功后删除本地文件
+                                    print(f"{file_name} 已成功上传并删除本地文件")
+                                else:
+                                    print(f"Failed to upload {file_name}. Error: {result}")
+                            except Exception as e:
+                                print(f"Failed to upload {file_path} to Baidu cloud. Error: {e}")
+
 
 # 主程序，从 Redis 中取出 mid 并下载
 def main():
@@ -290,16 +340,17 @@ def main():
 
             # 每下载50首歌曲，检查一次磁盘空间
             if count % 50 == 0:
-                free_space = get_disk_free_space('F:')  # 假设下载路径是根目录下，可以调整为你具体的磁盘路径
-                if free_space is not None and free_space < 15:  # 如果剩余空间小于15GB
-                    print("磁盘剩余空间不足 15GB，程序即将关闭...")
-                    break
-                    sys.exit(0)  # 退出程序
+                free_space = get_disk_free_space('F:')
+                if free_space is not None and free_space < 15:
+                    print("磁盘剩余空间不足 15GB，停止下载并上传文件到百度云...")
+                    upload_files_to_baidu()  # 开始上传服务器中所有日期文件夹的文件
+                    sys.exit(0)  # 停止下载
+
         else:
             print("No more mids to process.")
             break
 
 
 if __name__ == '__main__':
-    # store_mid_to_redis()  # 将 MongoDB 中的 mid、歌曲名、歌手名、专辑名存入 Redis
+    store_mid_to_redis()  # 将 MongoDB 中的 mid、歌曲名、歌手名、专辑名存入 Redis
     main()  # 开始从 Redis 中取出 mid 进行下载
