@@ -13,15 +13,13 @@ import sys  # 用于退出程序
 from KuWoMusicSongs.settings import MONGO_URI
 from mongohelper import MongoDBManager
 from utils.redisUtils import conn
-# from baiduNet.netUpload import BaiduApi
+from baiduNet.netUpload import BaiduApi
 from utils.CONSTANT import BAIDU_UPLOAD_KEY
 
-
-mongo_client = MongoDBManager()
+db_manager = MongoDBManager()
 # mongo_client = pymongo.MongoClient(MONGO_URI,maxPoolSize=50,socketTimeoutMS=30000,connectTimeoutMS=3000)
-mongo_db = mongo_client['arc']
-mongo_collection = mongo_db['kuwo_music_all']
-download_log_collection = mongo_db['download_logs']  # 新的下载记录表
+mongo_collection = db_manager.db['kuwo_music_all']
+download_log_collection = db_manager.db['download_logs'] # 新的下载记录表
 
 # 连接 Redis
 # redis_client = redis.StrictRedis(host='localhost', port=6379, db=0)
@@ -56,16 +54,21 @@ def ensure_dir(directory):
 
 # 1. 从 MongoDB 中获取所有 mid、歌曲名、歌手名、专辑名 并存入 Redis，并标记已入库
 def store_mid_to_redis():
-    # 查询未加入 Redis 的记录
-    db_manager = MongoDBManager()
-    query = {"in_redis": {"$ne": True}}
-    projection = {"mid": 1, "song_name": 1, "singer_name": 1, "album_name": 1}
-    documents = db_manager.find_many_document('kuwo_music_all', query)
-    for doc in documents:
-        mid = doc.get('mid')
-        song_name = doc.get('song_name')
-        singer_name = doc.get('singer_name')
-        album_name = doc.get('album_name')
+    while True:
+        # 查询单条未加入 Redis 的记录
+        query = {"in_redis": {"$ne": True}}
+        # projection = {"mid": 1, "song_name": 1, "singer_name": 1, "album_name": 1}
+        document = db_manager.find_document('kuwo_music_all', query)
+
+        if not document:  # 如果没有更多符合条件的记录，结束循环
+            print("No more documents to process.")
+            break
+
+        # 提取字段
+        mid = document.get('mid')
+        song_name = document.get('song_name')
+        singer_name = document.get('singer_name')
+        album_name = document.get('album_name')
 
         if mid:
             # 将数据推送到 Redis
@@ -78,6 +81,8 @@ def store_mid_to_redis():
                 query={"mid": mid},
                 new_document={"in_redis": True}
             )
+        # 打印日志或进度
+        print(f"Processed Mid: {mid}, Song: {song_name}, Singer: {singer_name}, Album: {album_name}")
 
 
 # 下载歌曲封面
@@ -370,4 +375,5 @@ def main():
 
 if __name__ == '__main__':
     store_mid_to_redis()  # 将 MongoDB 中的 mid、歌曲名、歌手名、专辑名存入 Redis
-    main()  # 开始从 Redis 中取出 mid 进行下载
+    # main()  # 开始从 Redis 中取出 mid 进行下载
+

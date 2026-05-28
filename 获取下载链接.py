@@ -2,6 +2,9 @@ import requests
 
 # musicId 是歌曲ID
 
+
+
+#获取歌曲下载链接
 url = "https://www.kuwo.cn/api/v1/www/music/playUrl?mid=72742818&type=music&httpsStatus=1&reqId=4584d710-76fa-11ef-9e1b-810ac698961b&plat=web_www&from="
 
 payload = {}

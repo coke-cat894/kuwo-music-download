@@ -215,6 +215,35 @@ class MongoDBManager:
         count = self.db[collection].count_documents(query)
         return count
 
+    def group_top_error_msgs(self, collection_name: str, top_n: int = 5):
+        """
+        查询出现次数前 N 名的错误信息
+        :param collection_name: 集合名
+        :param top_n: 返回的前 N 名错误信息
+        :return: 分组统计结果
+        """
+        try:
+            # 聚合管道
+            pipeline = [
+                {
+                    "$group": {
+                        "_id": "$error_msg",  # 按 error_msg 字段分组
+                        "count": {"$sum": 1}  # 统计每个 error_msg 的数量
+                    }
+                },
+                {
+                    "$sort": {"count": -1}  # 按出现次数降序排序
+                },
+                {
+                    "$limit": top_n  # 限制返回结果数量
+                }
+            ]
+            # 执行聚合查询
+            results = self.db[collection_name].aggregate(pipeline)
+            return list(results)  # 将结果转换为列表返回
+        except Exception as e:
+            logger.error(f"Error in group_top_error_msgs: {e}")
+            return []
 if __name__ == '__main__':
     from urllib.parse import quote_plus
 

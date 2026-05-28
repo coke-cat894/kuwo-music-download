@@ -314,7 +314,7 @@ def upload_audio(bdapi:BaiduApi, video_path, platform, file_create_time):
         else:
             # 如果成功分离出音频，需要上传百度云
             audio_upload_result = bdapi.uploadFile(audio_path,
-                                               remotePth=f"/apps/recordLive/audio/{platform}/{file_create_time}/")
+                                               remotePth=f"/apps/{platform}/{file_create_time}/")
             logging.info(f"{audio_path}-上传结果为:{audio_upload_result}")
             audio_errno = audio_upload_result.get("errno")
             if audio_errno != 0:

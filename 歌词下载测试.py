@@ -4,8 +4,8 @@ import requests
 
 
 # musicId 是歌曲ID
-
-url = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=25341208&httpsStatus=1&reqId=754c1020-7638-11ef-aec5-87e5516a8fa4&plat=web_www&from="
+#获取歌曲歌词
+url = "https://www.kuwo.cn/openapi/v1/www/lyric/getlyric?musicId=167906908&httpsStatus=1&reqId=754c1020-7638-11ef-aec5-87e5516a8fa4&plat=web_www&from="
 
 payload = {}
 headers = {
